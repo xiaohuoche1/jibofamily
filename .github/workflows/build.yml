@@ -11,13 +11,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: 安装依赖
-        run: |
-          brew install ldid dpkg make || true
+      - name: 安装打包依赖
+        run: brew install ldid dpkg make || true
 
       - name: 安装 roothide/theos
         run: |
@@ -35,29 +34,16 @@ jobs:
           ls -l "$THEOS/sdks"
 
       - name: 编译设置包
-        run: |
-          make clean all ARCHS="arm64 arm64e" FINALPACKAGE=1 2>&1 | tail -40
+        run: make clean all ARCHS="arm64 arm64e" FINALPACKAGE=1
 
-      - name: 收集产物
+      - name: 收集产物并看架构
         run: |
           mkdir -p out
           BIN=$(find . -name JiBoFamilyPrefs -type f -path "*.theos*" | head -1)
           echo "found: $BIN"
           cp -f "$BIN" out/JiBoFamilyPrefs
-          python3 - out/JiBoFamilyPrefs <<'PY'
-          import struct, sys
-          d = open(sys.argv[1], 'rb').read()
-          magic = struct.unpack('>I', d[:4])[0]
-          print('magic', hex(magic))
-          if magic == 0xcafebabe:
-              n = struct.unpack('>I', d[4:8])[0]
-              for i in range(n):
-                  cpu, sub, off, size, al = struct.unpack('>iiIII', d[8+i*20:28+i*20])
-                  print('slice cpu=0x%x subtype=0x%x size=%d' % (cpu & 0xffffffff, sub & 0xffffffff, size))
-          else:
-              cpu, sub = struct.unpack('<ii', d[4:12])
-              print('thin cpu=0x%x subtype=0x%x' % (cpu, sub))
-          PY
+          lipo -info out/JiBoFamilyPrefs
+          lipo -info out/JiBoFamilyPrefs | grep -q arm64e && echo "arm64e slice OK" || exit 1
 
       - uses: actions/upload-artifact@v4
         with:
